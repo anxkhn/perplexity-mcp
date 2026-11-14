@@ -20,6 +20,12 @@ DEFAULT_MODEL = os.environ.get(
 
 mcp = MCPServer("perplexity", version=version("perplexity-mcp"))
 
+SESSION_ERROR = (
+    "Perplexity did not recognize the session cookies. They have expired or use an "
+    "outdated cookie name. Copy fresh __Secure-pplx.session.<account-id> and "
+    "__Host-pplx-last-active-account cookies into PERPLEXITY_COOKIES."
+)
+
 
 def perplexity_ask(query: str, model: str | None = None) -> str:
     """Ask Perplexity a question and get a concise AI-generated answer.
@@ -103,6 +109,8 @@ def perplexity_search(query: str, model: str | None = None) -> str:
 
 def search_answer(query: str, mode: str, model: str | None = None, **kwargs) -> str:
     models.refresh()
+    if models.tier == "unknown":
+        raise ValueError(SESSION_ERROR)
     if mode in {"pro", "reasoning"}:
         kwargs["model"] = models.resolve_model(model if model is not None else DEFAULT_MODEL)
     return client.search(query, mode=mode, **kwargs).get("answer", "")
@@ -172,9 +180,10 @@ Perplexity MCP server. Runs on stdio by default; set MCP_TRANSPORT=http for
 streamable HTTP.
 
 Environment:
-  PERPLEXITY_SESSION_TOKEN  next-auth session token from perplexity.ai
-  PERPLEXITY_CSRF_TOKEN     next-auth CSRF token from perplexity.ai
-  PERPLEXITY_COOKIES        full cookie JSON (takes precedence over the above)
+  PERPLEXITY_COOKIES        cookie JSON with __Secure-pplx.session.<account-id> and
+                            __Host-pplx-last-active-account (takes precedence)
+  PERPLEXITY_SESSION_TOKEN  older next-auth session token
+  PERPLEXITY_CSRF_TOKEN     older next-auth CSRF token
   PERPLEXITY_MCP_MODE       search (default), reasoning, deep research
   PERPLEXITY_REASON_MODEL   explicit model override (Pro default: {model}; Max: Astra Thinking)
   MCP_TRANSPORT             stdio (default) or http
@@ -201,6 +210,8 @@ def main():
     if client.own:
         models = ModelRegistry(client)
         models.refresh()
+        if not client.auth_session.get("user"):
+            logger.warning(SESSION_ERROR)
         logger.info("Authenticated - all 5 tools available.")
         mcp.tool()(perplexity_research)
         mcp.tool()(perplexity_reason)
@@ -210,7 +221,7 @@ def main():
         logger.warning(
             "No PERPLEXITY_COOKIES set - running anonymously. "
             "Only perplexity_ask is available. "
-            "Set PERPLEXITY_SESSION_TOKEN and PERPLEXITY_CSRF_TOKEN, or PERPLEXITY_COOKIES, "
+            "Set PERPLEXITY_COOKIES "
             "to enable perplexity_search, perplexity_reason, and perplexity_research."
         )
 

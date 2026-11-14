@@ -79,6 +79,16 @@ def test_authenticated_auto_mode_is_rejected():
         resolve_default_search_kwargs("auto")
 
 
+def test_unrecognized_session_raises_clear_error(monkeypatch):
+    client = SimpleNamespace(own=True, search=Mock())
+    models = Mock(tier="unknown")
+    monkeypatch.setattr(server, "client", client, raising=False)
+    monkeypatch.setattr(server, "models", models, raising=False)
+    with pytest.raises(ValueError, match="did not recognize the session cookies"):
+        server.perplexity_search("question")
+    client.search.assert_not_called()
+
+
 def test_anonymous_ask_rejects_model_selection(monkeypatch):
     client = SimpleNamespace(own=False, search=Mock(return_value={"answer": "answer"}))
     monkeypatch.setattr(server, "client", client, raising=False)
