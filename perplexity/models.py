@@ -85,11 +85,13 @@ class ModelRegistry:
         self.client = client
         if cache_path is None:
             cookies = client.session.cookies.get_dict()
-            identity = {
-                key: value
-                for key, value in cookies.items()
-                if "session" in key or key == "__Host-pplx-last-active-account"
-            }
+            # Session cookies rotate on every visit, so prefer the stable account ID.
+            account_id = cookies.get("__Host-pplx-last-active-account")
+            identity = (
+                {"account": account_id}
+                if account_id
+                else {key: value for key, value in cookies.items() if "session" in key}
+            )
             account = hashlib.sha256(
                 json.dumps(identity or cookies, sort_keys=True).encode()
             ).hexdigest()[:16]

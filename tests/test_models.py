@@ -118,6 +118,22 @@ def test_cache_does_not_leak_max_access_to_pro_account(tmp_path):
     assert "gpt6_astra_thinking" not in result["available_search_models"]
 
 
+def test_default_cache_path_is_stable_across_rotating_session_cookies(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+
+    def cache_path(cookies):
+        client = make_client(MODEL_CONFIG)
+        client.session.cookies = SimpleNamespace(get_dict=lambda: cookies)
+        return ModelRegistry(client).cache_path
+
+    account = {"__Host-pplx-last-active-account": "account"}
+    first = cache_path({**account, "__Secure-pplx.session.account": "a", "pplx.session-id": "1"})
+    second = cache_path({**account, "__Secure-pplx.session.account": "b", "pplx.session-id": "2"})
+    other = cache_path({"__Host-pplx-last-active-account": "other", "pplx.session-id": "1"})
+    assert first == second
+    assert first != other
+
+
 def test_force_refresh_reports_removed_models(tmp_path):
     data = live_config()
     client = make_client(data)
