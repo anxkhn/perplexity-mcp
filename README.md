@@ -242,6 +242,22 @@ export PERPLEXITY_REASON_MODEL="gpt6_1_sol_thinking"
 
 This override applies to authenticated ask, search, and reasoning. The server checks overrides against the current picker and your plan. It reports unavailable choices instead of silently switching to a cheaper automatic route.
 
+### Perplexity can fall back to turbo on its own
+
+Perplexity can still answer a Pro request with its automatic `turbo` model even when the model is valid for your plan. It does this for the whole account, in the browser too, and the reply only shows it in the final stream message:
+
+```json
+"display_model": "turbo",
+"user_selected_model": "gpt6_1_sol",
+"_extras": {"pro_search_mode": "auto", "subscription_tier": "pro"}
+```
+
+When Pro routing works, the same message has `display_model` set to your model and `pro_search_mode: "pro"`. Earlier stream messages report the selected model either way, so the website can label a turbo answer as GPT-6.1 Sol.
+
+We saw this on November 14, 2026, on a trial Pro account (`payment_tier: "free_with_pm"`). Requests got the selected model and then switched to turbo minutes later, after a burst of about 20 searches. Copying the browser's payload, headers, all cookies and TLS fingerprint did not change the result, so the client cannot fix it. `remaining_pro` from `/rest/rate-limit/all` was `0` both before and after the switch, so it does not predict the fallback.
+
+The MCP tools return the answer text without the model that produced it. To check a fallback, run the same question in the browser and read the final `perplexity_ask` message in DevTools under Network. Avoid running many test searches in a row on trial accounts.
+
 ### Current search lineup
 
 The bundled picker snapshot is dated October 2, 2026. `perplexity_models` shows the runtime list after discovery.
