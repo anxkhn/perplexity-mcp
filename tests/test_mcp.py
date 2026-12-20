@@ -54,7 +54,7 @@ def test_load_cookies_exits_on_invalid_json(monkeypatch) -> None:
 
 def test_tools_refresh_and_forward_model_overrides(monkeypatch):
     client = SimpleNamespace(own=True, search=Mock(return_value={"answer": "answer"}))
-    models = Mock()
+    models = Mock(auto_fallback=False)
     models.resolve_model.side_effect = lambda model=None: model or "gpt6_1_sol_thinking"
     monkeypatch.setattr(server, "client", client, raising=False)
     monkeypatch.setattr(server, "models", models, raising=False)
@@ -72,6 +72,36 @@ def test_tools_refresh_and_forward_model_overrides(monkeypatch):
     assert models.refresh.call_count == 5
     server.perplexity_models(refresh=True)
     models.list_models.assert_called_once_with("gpt6_1_sol_thinking", refresh=True)
+
+
+def test_free_account_falls_back_to_auto_mode(monkeypatch):
+    client = SimpleNamespace(own=True, search=Mock(return_value={"answer": "answer"}))
+    models = Mock(auto_fallback=True, tier="free")
+    models.resolve_model.side_effect = ValueError("not an available search model")
+    monkeypatch.setattr(server, "client", client, raising=False)
+    monkeypatch.setattr(server, "models", models, raising=False)
+    monkeypatch.setattr(server, "DEFAULT_MODEL", None)
+
+    for tool in (server.perplexity_ask, server.perplexity_search, server.perplexity_reason):
+        assert tool("question") == "answer"
+        client.search.assert_called_with("question", mode="auto", sources=["web"])
+    models.resolve_model.assert_not_called()
+
+    with pytest.raises(ValueError, match="available search model"):
+        server.perplexity_search("question", model="gpt6_1_sol")
+
+
+def test_free_fallback_respects_environment_model(monkeypatch):
+    client = SimpleNamespace(own=True, search=Mock(return_value={"answer": "answer"}))
+    models = Mock(auto_fallback=True, tier="free")
+    models.resolve_model.side_effect = ValueError("not an available search model")
+    monkeypatch.setattr(server, "client", client, raising=False)
+    monkeypatch.setattr(server, "models", models, raising=False)
+    monkeypatch.setattr(server, "DEFAULT_MODEL", "gpt6_1_sol_thinking")
+
+    with pytest.raises(ValueError, match="available search model"):
+        server.perplexity_reason("question")
+    client.search.assert_not_called()
 
 
 def test_authenticated_auto_mode_is_rejected():
@@ -101,7 +131,7 @@ def test_anonymous_ask_rejects_model_selection(monkeypatch):
 @pytest.mark.parametrize("mode", ["search", "reasoning"])
 def test_ask_uses_environment_override_and_account_default(monkeypatch, mode):
     client = SimpleNamespace(own=True, search=Mock(return_value={"answer": "answer"}))
-    models = Mock()
+    models = Mock(auto_fallback=False)
     models.resolve_model.side_effect = lambda model=None: model or "gpt6_astra_thinking"
     monkeypatch.setattr(server, "client", client, raising=False)
     monkeypatch.setattr(server, "models", models, raising=False)

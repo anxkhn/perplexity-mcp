@@ -78,6 +78,7 @@ def perplexity_reason(query: str, model: str | None = None) -> str:
     before producing an answer. Best for logic puzzles, math problems, multi-step
     analysis, coding questions, and decisions requiring structured thinking.
     Defaults to GPT-6.1 Sol Thinking on Pro and GPT-6 Astra Thinking on Max.
+    Free accounts fall back to Perplexity auto mode (no dedicated reasoning model).
     PERPLEXITY_REASON_MODEL overrides the account-aware default.
     Pass a model ID from perplexity_models to override it for one request.
 
@@ -112,7 +113,13 @@ def search_answer(query: str, mode: str, model: str | None = None, **kwargs) -> 
     if models.tier == "unknown":
         raise ValueError(SESSION_ERROR)
     if mode in {"pro", "reasoning"}:
-        kwargs["model"] = models.resolve_model(model if model is not None else DEFAULT_MODEL)
+        requested = model if model is not None else DEFAULT_MODEL
+        if requested is None and models.auto_fallback:
+            # Free accounts cannot pick explicit models; use Perplexity's own auto mode.
+            logger.info("No selectable model for tier %r; using auto mode", models.tier)
+            sources = kwargs.get("sources", ["web"])
+            return client.search(query, mode="auto", sources=sources).get("answer", "")
+        kwargs["model"] = models.resolve_model(requested)
     return client.search(query, mode=mode, **kwargs).get("answer", "")
 
 
@@ -125,7 +132,9 @@ def perplexity_models(refresh: bool = False) -> dict:
     to choose search/reasoning models; Computer models require a separate workflow.
     available_search_models lists IDs allowed by your session's subscription tier.
     Defaults follow the current picker, preferring GPT Sol on Pro and Astra on Max.
-    Explicit environment overrides stay pinned. Unknown plans cannot select models.
+    Explicit environment overrides stay pinned. Free and unknown plans cannot select
+    models; on a free plan, auto_fallback=true means ask, search, and reason use
+    Perplexity auto mode.
     """
     return models.list_models(DEFAULT_MODEL, refresh=refresh)
 
@@ -213,6 +222,12 @@ def main():
         if not client.auth_session.get("user"):
             logger.warning(SESSION_ERROR)
         logger.info("Authenticated - all 5 tools available.")
+        if models.auto_fallback:
+            logger.info(
+                "Account tier %r has no selectable models; ask, search, and reason "
+                "use Perplexity auto mode unless a model is passed explicitly.",
+                models.tier,
+            )
         mcp.tool()(perplexity_research)
         mcp.tool()(perplexity_reason)
         mcp.tool()(perplexity_search)

@@ -71,6 +71,8 @@ def test_tier_aware_defaults_and_no_automatic_routing(tmp_path, tier, default):
         )
         assert "pplx_asi_astra" not in client.model_mappings[mode]
         assert "comet_browser_agent_sonnet" not in client.model_mappings[mode]
+    assert registry.auto_fallback == (tier == "free")
+    assert registry.list_models()["auto_fallback"] == (tier == "free")
     if default:
         assert registry.resolve_model() == default
     else:

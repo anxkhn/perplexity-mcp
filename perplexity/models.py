@@ -163,6 +163,11 @@ class ModelRegistry:
             default=None,
         )
 
+    @property
+    def auto_fallback(self):
+        """True when a free account has no selectable model, so calls fall back to auto mode."""
+        return self.default_model is None and self.tier == "free"
+
     def resolve_model(self, model=None):
         selected = model if model is not None else self.default_model
         if selected not in self.client.model_mappings["reasoning"]:
@@ -246,6 +251,7 @@ class ModelRegistry:
             "refresh_error": self.refresh_error,
             "changes": self.changes,
             "subscription_tier": self.tier,
+            "auto_fallback": self.auto_fallback,
             "available_search_models": sorted(self.available_search_models),
             "default_reasoning_model": selected,
             "default_reasoning_model_available": selected
