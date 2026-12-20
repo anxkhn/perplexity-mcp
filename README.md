@@ -93,7 +93,7 @@ The server constructs the secure and non-secure next-auth cookie names. If you s
 
 Store credentials in your MCP client's local configuration or environment. Keep them out of Git. `.env.example` lists the settings, but the server does not load `.env` files itself.
 
-Without cookies, the server registers only `perplexity_ask` and uses Perplexity's anonymous route. Paid model selection requires a recognized Pro or Max subscription.
+Without cookies, the server registers only `perplexity_ask` and uses Perplexity's anonymous route. Paid model selection requires a recognized Pro or Max subscription. With a free account's cookies, all tools are registered; ask, search, and reason use Perplexity's auto mode, and deep research is subject to the free plan's daily limits.
 
 ## Client setup
 
@@ -224,7 +224,8 @@ The server requests `/api/auth/session` and reads `user.subscription_tier` and `
 |---------|-----------------------------------------------|
 | Pro | `gpt6_1_sol_thinking` |
 | Max | `gpt6_astra_thinking` |
-| Free or unknown | Paid model selection fails with an explanatory error |
+| Free | Falls back to Perplexity auto mode (`turbo`); explicit model selection fails with an explanatory error |
+| Unknown | Paid model selection fails with an explanatory error |
 
 Selection follows a preference rule, not a benchmark. On Max, the server prefers the highest-version Astra Thinking choice in the current picker. Otherwise it selects the highest-version eligible GPT reasoning choice. It compares numeric parts of backend IDs, so a newer GPT entry can become the default after a refresh. If no eligible GPT reasoning choice exists, it asks you to choose a model explicitly.
 
@@ -299,6 +300,7 @@ Cache files live in `$XDG_CACHE_HOME/perplexity-mcp`, or `~/.cache/perplexity-mc
 | Field | Meaning |
 |-------|---------|
 | `subscription_tier` | `pro`, `max`, `free`, or `unknown` |
+| `auto_fallback` | Whether ask, search, and reason use Perplexity auto mode because a free plan has no selectable model |
 | `available_search_models` | Backend IDs eligible for search on the detected plan |
 | `default_reasoning_model` | Effective default or environment override |
 | `default_reasoning_model_available` | Whether that selection is currently eligible |
@@ -326,7 +328,7 @@ Cache files live in `$XDG_CACHE_HOME/perplexity-mcp`, or `~/.cache/perplexity-mc
 | `MCP_HOST` | `127.0.0.1` | HTTP bind address |
 | `MCP_PORT` | `8000` | HTTP port |
 
-Authenticated `auto` mode is disabled. Non-null organization model policies also disable search model selection until that policy has explicit support. Tier filtering does not account for every possible rollout or organization entitlement; Perplexity still decides whether a request is allowed.
+Authenticated `auto` mode is disabled, except as the fallback for free accounts. Non-null organization model policies also disable search model selection until that policy has explicit support. Tier filtering does not account for every possible rollout or organization entitlement; Perplexity still decides whether a request is allowed.
 
 ### HTTP transport
 
